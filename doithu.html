@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Highlands Coffee - Quản Lý Đối Thủ</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --do: #b22830; --vang: #ffb81c; --nau: #4b2c20; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f4f4; padding: 20px; }
+        
+        /* Chặn người dùng nếu chưa login */
+        #main-content { display: none; }
+
+        .container { max-width: 1250px; margin: auto; display: flex; gap: 20px; flex-wrap: wrap; }
+        .box { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .box-left { flex: 1; min-width: 320px; border-top: 6px solid var(--do); height: fit-content; }
+        .box-right { flex: 2; min-width: 600px; }
+        
+        h2 { color: var(--do); margin-top: 0; font-size: 1.1rem; text-transform: uppercase; }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #555; }
+        input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; outline: none; }
+        input:focus { border-color: var(--do); }
+        
+        .btn-submit { width: 100%; padding: 12px; background: var(--do); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .btn-submit:hover { background: var(--nau); transform: translateY(-2px); }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th { background: #f8f9fa; padding: 12px; text-align: left; font-size: 12px; color: #777; border-bottom: 2px solid #eee; }
+        td { padding: 12px; border-bottom: 1px solid #eee; font-size: 14px; }
+        
+        .btn-edit { background: #28a745; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+        .btn-delete { background: #dc3545; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; margin-left: 5px; }
+        .btn-edit:hover, .btn-delete:hover { opacity: 0.8; }
+        
+        .back-link { display: block; margin-top: 15px; text-decoration: none; color: #888; font-size: 13px; transition: 0.3s; }
+        .back-link:hover { color: var(--do); }
+    </style>
+</head>
+<body>
+
+<div id="main-content">
+    <div class="container">
+        <div class="box box-left">
+            <h2 id="title-form"><i class="fa-solid fa-plus"></i> Thêm đối thủ mới</h2>
+            <form id="compForm">
+                <input type="hidden" id="comp_id">
+                
+                <div class="input-group">
+                    <label>Tên quán đối thủ</label>
+                    <input type="text" id="ten" placeholder="Ví dụ: Starbucks Vincom" required>
+                </div>
+                
+                <div style="display:flex; gap:10px">
+                    <div class="input-group" style="flex:1">
+                        <label>Vĩ độ (Lat)</label>
+                        <input type="number" step="any" id="lat" placeholder="16.xxx" required>
+                    </div>
+                    <div class="input-group" style="flex:1">
+                        <label>Kinh độ (Lng)</label>
+                        <input type="number" step="any" id="lng" placeholder="108.xxx" required>
+                    </div>
+                </div>
+                
+                <button type="submit" id="btnOk" class="btn-submit">LƯU VÀO SQL SERVER</button>
+                
+                <button type="button" id="btnCancel" onclick="resetForm()" style="display:none; margin-top:10px; background:#6c757d;" class="btn-submit">HỦY BỎ</button>
+            </form>
+            <a href="/dashboard" class="back-link">← Quay lại Menu chính</a>
+        </div>
+
+        <div class="box box-right">
+            <h2><i class="fa-solid fa-list-check"></i> Danh sách quản lý đối thủ</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Tên Đối Thủ</th>
+                        <th>Tọa Độ (Lat, Lng)</th>
+                        <th style="text-align: right;">Thao Tác</th>
+                    </tr>
+                </thead>
+                <tbody id="list"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 0. KIỂM TRA ĐĂNG NHẬP
+    if (localStorage.getItem('isLoggedIn') !== 'true') {
+        window.location.href = '/';
+    } else {
+        document.getElementById('main-content').style.display = 'block';
+    }
+
+    // 1. Tải dữ liệu
+    async function load() {
+        try {
+            const r = await fetch('/api/competitors');
+            const data = await r.json();
+            document.getElementById('list').innerHTML = data.map(i => `
+                <tr>
+                    <td><strong>${i.ten_doi_thu}</strong></td>
+                    <td style="font-size:12px; color:#666">${i.vi_do.toFixed(4)}, ${i.kinh_do.toFixed(4)}</td>
+                    <td style="text-align: right;">
+                        <button class="btn-edit" onclick='edit(${JSON.stringify(i)})'>Sửa</button>
+                        <button class="btn-delete" onclick="del(${i.id})">Xóa</button>
+                    </td>
+                </tr>
+            `).join('');
+        } catch (err) { console.error("Lỗi:", err); }
+    }
+
+    // 2. Xử lý gửi Form (Thêm/Sửa)
+    document.getElementById('compForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('comp_id').value;
+        const body = { 
+            ten_doi_thu: document.getElementById('ten').value, 
+            vi_do: parseFloat(document.getElementById('lat').value), 
+            kinh_do: parseFloat(document.getElementById('lng').value) 
+        };
+
+        const url = id ? `/api/competitors/${id}` : '/api/competitors';
+        const method = id ? 'PUT' : 'POST';
+
+        try {
+            const res = await fetch(url, { 
+                method: method, 
+                headers: {'Content-Type':'application/json'}, 
+                body: JSON.stringify(body) 
+            });
+
+            if(res.ok) { 
+                alert(id ? "✅ Cập nhật thành công!" : "✅ Thêm mới thành công!");
+                resetForm(); 
+                load(); 
+            } else {
+                alert("❌ Lỗi: " + await res.text());
+            }
+        } catch (err) {
+            alert("❌ Không thể kết nối tới Server!");
+        }
+    });
+
+    // 3. Xóa
+    async function del(id) { 
+        if(confirm("⚠️ Bạn có chắc chắn muốn xóa đối thủ này?")) { 
+            await fetch(`/api/competitors/${id}`, {method:'DELETE'}); 
+            load(); 
+        } 
+    }
+
+    // 4. Sửa
+    function edit(i) {
+        document.getElementById('comp_id').value = i.id;
+        document.getElementById('ten').value = i.ten_doi_thu;
+        document.getElementById('lat').value = i.vi_do;
+        document.getElementById('lng').value = i.kinh_do;
+        
+        document.getElementById('title-form').innerHTML = "<i class='fa-solid fa-pen-to-square'></i> Cập nhật dữ liệu";
+        document.getElementById('btnOk').innerText = "XÁC NHẬN THAY ĐỔI";
+        document.getElementById('btnCancel').style.display = "flex";
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 5. Reset Form
+    function resetForm() { 
+        document.getElementById('compForm').reset(); 
+        document.getElementById('comp_id').value = ""; 
+        document.getElementById('title-form').innerHTML = "<i class='fa-solid fa-plus'></i> Thêm đối thủ mới";
+        document.getElementById('btnOk').innerText = "LƯU VÀO SQL SERVER"; 
+        document.getElementById('btnCancel').style.display = "none";
+    }
+
+    load();
+</script>
+</body>
+</html>

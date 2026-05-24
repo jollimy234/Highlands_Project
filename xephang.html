@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xếp Hạng Vị Trí - Highlands Coffee</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --do: #b22830; --nau: #4b2c20; --vang: #ffb81c; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; padding: 30px; color: var(--nau); }
+        .container { max-width: 1100px; margin: auto; background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 20px; margin-bottom: 20px; }
+        h2 { margin: 0; color: var(--do); text-transform: uppercase; letter-spacing: 1px; }
+        .weight-info { background: #fff9db; padding: 15px 20px; border-radius: 10px; font-size: 14px; border-left: 5px solid var(--vang); margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { background: var(--do); color: white; padding: 12px; text-align: center; font-size: 13px; }
+        td { padding: 12px; border-bottom: 1px solid #eee; text-align: center; font-size: 14px; }
+        .rank-badge { width: 28px; height: 28px; background: #ddd; display: inline-block; border-radius: 50%; line-height: 28px; font-weight: bold; }
+        .rank-1 { background: var(--vang); color: var(--nau); transform: scale(1.1); box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+        .total-score { font-weight: bold; color: var(--do); font-size: 16px; }
+        .btn-group { display: flex; gap: 10px; }
+        .btn { padding: 10px 15px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; transition: 0.3s; }
+        .btn:hover { opacity: 0.8; transform: translateY(-2px); }
+        .highlight-row { background: #fff8f8; }
+        @media print { .btn-group { display: none !important; } .container { box-shadow: none; border: none; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h2><i class="fa-solid fa-ranking-star"></i> Kết Quả Xếp Hạng Vị Trí</h2>
+        <div class="btn-group">
+            <a href="/api/export-excel-final" class="btn" style="background: #2e7d32; color: white;"><i class="fa-solid fa-file-excel"></i> Xuất Excel</a>
+            <button onclick="window.print()" class="btn" style="background: #e74c3c; color: white;"><i class="fa-solid fa-file-pdf"></i> Xuất PDF</button>
+            <a href="/dashboard" class="btn" style="background: #888; color: white;">Quay lại</a>
+        </div>
+    </div>
+
+    <div id="weightDisplay" class="weight-info">Đang kết nối SQL Server...</div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Hạng</th>
+                <th>Tên Vị Trí</th>
+                <th>Dân Cư (S1)</th>
+                <th>Tiện Ích (S2)</th>
+                <th>Đối Thủ Gần Nhất (S3)</th>
+                <th>Tổng Điểm</th>
+            </tr>
+        </thead>
+        <tbody id="rankBody">
+            <tr><td colspan="6">Đang tải dữ liệu...</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<script>
+    // 1. Hàm tính khoảng cách giữa 2 tọa độ (Haversine Formula)
+    function getDistance(lat1, lon1, lat2, lon2) {
+        if (!lat1 || !lon1 || !lat2 || !lon2) return 999;
+        const R = 6371; 
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    async function initRanking() {
+        try {
+            // 2. Lấy dữ liệu từ API
+            const [wRes, locRes, compRes] = await Promise.all([
+                fetch('/api/weights'), 
+                fetch('/api/locations'), 
+                fetch('/api/competitors')
+            ]);
+            
+            const w = await wRes.json();
+            const locations = await locRes.json();
+            const competitors = await compRes.json();
+
+            // Hiển thị thông tin trọng số
+            document.getElementById('weightDisplay').innerHTML = 
+                `<i class="fa-solid fa-circle-info"></i> <b>Trọng số áp dụng:</b> 
+                Dân cư: ${(w.w_dan_cu*100).toFixed(0)}% | 
+                Tiện ích: ${(w.w_tien_ich*100).toFixed(0)}% | 
+                Đối thủ: ${(w.w_doi_thu*100).toFixed(0)}%`;
+
+            if (locations.length === 0) {
+                document.getElementById('rankBody').innerHTML = "<tr><td colspan='6'>Chưa có dữ liệu vị trí đề xuất.</td></tr>";
+                return;
+            }
+
+            // 3. Chuẩn hóa và Tính điểm
+            const maxPop = Math.max(...locations.map(i => i.dan_cu)) || 1;
+            const maxAmen = Math.max(...locations.map(i => i.tien_ich)) || 1;
+
+            const scoredData = locations.map(loc => {
+                // S1, S2 chuẩn hóa về thang điểm 10
+                const s1 = (loc.dan_cu / maxPop) * 10;
+                const s2 = (loc.tien_ich / maxAmen) * 10;
+
+                // S3: Tính khoảng cách đến đối thủ gần nhất (km)
+                let minDist = 999;
+                if (competitors.length > 0) {
+                    competitors.forEach(comp => {
+                        // FIX LỖI: comp.kinh_do (phải có chữ h mới khớp database)
+                        const d = getDistance(loc.vi_do, loc.kinh_do, comp.vi_do, comp.kinh_do);
+                        if(d < minDist) minDist = d;
+                    });
+                }
+                
+                // Điểm S3 (Logic chuyên đề): Càng xa đối thủ càng ít cạnh tranh -> điểm cao
+                // (Giả sử trên 5km là tuyệt vời = 10 điểm)
+                let s3 = (minDist >= 5) ? 10 : (minDist / 5) * 10; 
+                if (minDist === 999) s3 = 0; 
+
+                // Tính tổng điểm cuối cùng theo trọng số từ SQL
+                const finalScore = (s1 * w.w_dan_cu) + (s2 * w.w_tien_ich) + (s3 * w.w_doi_thu);
+
+                return {
+                    name: loc.ten_vi_tri,
+                    s1: s1.toFixed(1),
+                    s2: s2.toFixed(1),
+                    distLabel: minDist === 999 ? "N/A" : minDist.toFixed(2) + " km",
+                    total: parseFloat(finalScore.toFixed(2))
+                };
+            });
+
+            // 4. Sắp xếp hạng (Điểm cao đứng đầu)
+            scoredData.sort((a, b) => b.total - a.total);
+
+            // 5. Hiển thị dữ liệu ra bảng
+            document.getElementById('rankBody').innerHTML = scoredData.map((item, index) => `
+                <tr class="${index === 0 ? 'highlight-row' : ''}">
+                    <td><span class="rank-badge ${index === 0 ? 'rank-1' : ''}">${index + 1}</span></td>
+                    <td style="text-align:left"><b>${item.name}</b></td>
+                    <td>${item.s1}</td>
+                    <td>${item.s2}</td>
+                    <td><i class="fa-solid fa-location-arrow"></i> ${item.distLabel}</td>
+                    <td><span class="total-score">${item.total.toFixed(2)}</span></td>
+                </tr>
+            `).join('');
+
+        } catch (err) { 
+            console.error("Lỗi:", err);
+            document.getElementById('rankBody').innerHTML = "<tr><td colspan='6' style='color:red'>Lỗi tải dữ liệu từ Server!</td></tr>";
+        }
+    }
+
+    // Chạy khi trang web load xong
+    window.onload = initRanking;
+</script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Hệ Thống Bản Đồ Số - Highlands Nha Trang</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root { --do: #b22830; --xanh: #2A7FFF; --nau: #4b2c20; }
+        body { margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        #map { height: 100vh; width: 100%; z-index: 1; }
+        
+        .back-btn {
+            position: absolute; top: 20px; left: 20px; z-index: 1000;
+            background: var(--do); color: white; padding: 12px 20px;
+            text-decoration: none; border-radius: 8px; font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .map-legend {
+            position: absolute; bottom: 30px; left: 20px; z-index: 1000;
+            background: white; padding: 15px; border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15); border-left: 5px solid var(--do);
+        }
+        .legend-title { font-weight: bold; margin-bottom: 8px; color: var(--do); display: block; }
+        .legend-item { display: flex; align-items: center; margin: 5px 0; font-size: 13px; }
+        .dot { height: 12px; width: 12px; border-radius: 50%; display: inline-block; margin-right: 10px; }
+        .circle-legend { border: 2px solid var(--nau); background: rgba(75, 44, 32, 0.2); }
+
+        .popup-info h3 { margin: 0 0 5px 0; color: var(--do); }
+        .dist-tag { 
+            background: #fff3f3; color: #d32f2f; padding: 8px; 
+            border-radius: 4px; border: 1px dashed #d32f2f; margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <a href="/dashboard" class="back-btn">← Quay lại Menu chính</a>
+
+    <div class="map-legend">
+        <span class="legend-title">GIS PHÂN TÍCH - NHA TRANG</span>
+        <div class="legend-item"><span class="dot" style="background: var(--xanh);"></span> Vị trí đề xuất</div>
+        <div class="legend-item"><span class="dot" style="background: var(--do);"></span> Đối thủ cạnh tranh</div>
+        <div class="legend-item"><span class="dot circle-legend"></span> Vùng ảnh hưởng (500m)</div>
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Mặc định khởi tạo tại Nha Trang
+        var map = L.map('map').setView([12.2388, 109.1967], 13);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+        const blueIcon = new L.Icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+            iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34]
+        });
+
+        const redIcon = new L.Icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+            iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34]
+        });
+
+        function getDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371; 
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); 
+        }
+
+        async function renderMapData() {
+            try {
+                const [resLoc, resComp] = await Promise.all([
+                    fetch('/api/locations'),
+                    fetch('/api/competitors')
+                ]);
+
+                const locations = await resLoc.json();
+                const competitors = await resComp.json();
+
+                // Biến để lưu khung bao quanh tất cả các điểm (Bounds)
+                const bounds = L.latLngBounds();
+
+                // Vẽ Đối thủ
+                competitors.forEach(comp => {
+                    L.marker([comp.vi_do, comp.kinh_do], {icon: redIcon})
+                        .addTo(map)
+                        .bindPopup(`<b>ĐỐI THỦ: ${comp.ten_doi_thu}</b>`);
+                    
+                    bounds.extend([comp.vi_do, comp.kinh_do]); // Mở rộng khung đến điểm này
+                });
+
+                // Vẽ Đề xuất
+                locations.forEach(loc => {
+                    let minDistance = Infinity;
+                    let nearest = null;
+
+                    competitors.forEach(comp => {
+                        const d = getDistance(loc.vi_do, loc.kinh_do, comp.vi_do, comp.kinh_do);
+                        if (d < minDistance) {
+                            minDistance = d;
+                            nearest = comp;
+                        }
+                    });
+
+                    L.circle([loc.vi_do, loc.kinh_do], {
+                        radius: 500,
+                        color: '#4b2c20',
+                        fillColor: '#4b2c20',
+                        fillOpacity: 0.1
+                    }).addTo(map);
+
+                    if (nearest) {
+                        L.polyline([[loc.vi_do, loc.kinh_do], [nearest.vi_do, nearest.kinh_do]], {
+                            color: 'red', weight: 2, dashArray: '5, 10', opacity: 0.6
+                        }).addTo(map);
+                    }
+
+                    const popupContent = `
+                        <div class="popup-info">
+                            <h3>${loc.ten_vi_tri}</h3>
+                            <p><b>Dân cư:</b> ${loc.dan_cu.toLocaleString()}</p>
+                            <div class="dist-tag">
+                                📍 Đối thủ gần nhất: <b>${nearest ? nearest.ten_doi_thu : 'N/A'}</b><br>
+                                📏 Khoảng cách: <b>${minDistance.toFixed(2)} km</b>
+                            </div>
+                        </div>
+                    `;
+
+                    L.marker([loc.vi_do, loc.kinh_do], {icon: blueIcon})
+                        .addTo(map)
+                        .bindPopup(popupContent);
+                    
+                    bounds.extend([loc.vi_do, loc.kinh_do]); // Mở rộng khung đến điểm này
+                });
+
+                // TỰ ĐỘNG CĂN CHỈNH BẢN ĐỒ
+                if (locations.length > 0 || competitors.length > 0) {
+                    map.fitBounds(bounds, { padding: [50, 50] });
+                }
+
+            } catch (error) {
+                console.error("Lỗi:", error);
+            }
+        }
+
+        renderMapData();
+    </script>
+</body>
+</html>

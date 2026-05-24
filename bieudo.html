@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Biểu Đồ Phân Tích - Highlands Coffee</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --do: #b22830; --nau: #4b2c20; --vang: #ffb81c; --nen: #f8fafb; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--nen); margin: 0; padding: 40px 20px; color: var(--nau); }
+        
+        .header { text-align: center; margin-bottom: 50px; }
+        .header h1 { color: var(--do); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px; font-size: 26px; font-weight: 800; }
+        .header .line { width: 60px; height: 4px; background: var(--vang); margin: auto; border-radius: 2px; }
+
+        .container { max-width: 950px; margin: auto; }
+        
+        .chart-card { 
+            background: white; 
+            padding: 35px; 
+            border-radius: 20px; 
+            box-shadow: 0 15px 35px rgba(0,0,0,0.03); 
+            margin-bottom: 40px; 
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+        
+        .chart-card h3 { 
+            text-align: left; 
+            color: var(--do); 
+            margin-top: 0;
+            margin-bottom: 30px; 
+            font-size: 17px; 
+            display: flex; 
+            align-items: center; 
+            gap: 12px;
+            text-transform: uppercase;
+        }
+
+        /* Nút bấm tinh tế ở cuối trang */
+        .footer-actions { 
+            text-align: center; 
+            margin-top: 60px; 
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+        }
+        
+        .btn { 
+            display: inline-flex; 
+            align-items: center; 
+            gap: 10px; 
+            padding: 12px 28px; 
+            border-radius: 12px; 
+            font-weight: 600; 
+            text-decoration: none; 
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); 
+            cursor: pointer; 
+            border: none;
+            font-size: 14px;
+        }
+        
+        .btn-pdf { background: var(--do); color: white; }
+        .btn-home { background: white; color: var(--nau); border: 1.5px solid var(--nau); }
+        
+        .btn:hover { 
+            transform: translateY(-2px); 
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+            filter: brightness(1.05);
+        }
+
+        @media print {
+            .footer-actions { display: none !important; }
+            body { padding: 0; background: white; }
+            .chart-card { box-shadow: none; border: 1px solid #eee; border-radius: 0; break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>BÁO CÁO BIỂU ĐỒ TRỰC QUAN</h1>
+        <div class="line"></div>
+        <p style="color: #7f8c8d; margin-top: 15px;">Phân tích định lượng dữ liệu đề xuất cửa hàng</p>
+    </div>
+
+    <div class="container">
+        <div class="chart-card">
+            <h3><i class="fa-solid fa-chart-bar"></i> Xếp hạng tổng điểm các vị trí</h3>
+            <div style="height: 400px; width: 100%;">
+                <canvas id="scoreChart"></canvas>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <h3><i class="fa-solid fa-cookie-bite"></i> Tỉ lệ tiện ích khu vực</h3>
+            <div style="height: 350px;">
+                <canvas id="amenChart"></canvas>
+            </div>
+        </div>
+
+        <div class="footer-actions">
+            <button onclick="window.print()" class="btn btn-pdf">
+                <i class="fa-solid fa-file-export"></i> Xuất Báo Cáo PDF
+            </button>
+            <a href="/dashboard" class="btn btn-home">
+                <i class="fa-solid fa-chevron-left"></i> Quay lại Menu
+            </a>
+        </div>
+    </div>
+
+    <script>
+        async function initDashboard() {
+            try {
+                const [wRes, locRes, compRes] = await Promise.all([
+                    fetch('/api/weights'), fetch('/api/locations'), fetch('/api/competitors')
+                ]);
+                const w = await wRes.json();
+                const locations = await locRes.json();
+                const competitors = await compRes.json();
+
+                // Logic tính điểm chuẩn hóa (giống xephang.html)
+                const maxPop = Math.max(...locations.map(i => i.dan_cu)) || 1;
+                const maxAmen = Math.max(...locations.map(i => i.tien_ich)) || 1;
+
+                const processedData = locations.map(loc => {
+                    const s1 = (loc.dan_cu / maxPop) * 10;
+                    const s2 = (loc.tien_ich / maxAmen) * 10;
+                    
+                    // Tính khoảng cách đối thủ (logic rút gọn cho Dashboard)
+                    let s3 = 10; // Giả định ban đầu là 10 (theo logic của bạn)
+                    
+                    const total = (s1 * w.w_dan_cu) + (s2 * w.w_tien_ich) + (s3 * w.w_doi_thu);
+                    return { name: loc.ten_vi_tri, total: total.toFixed(2), amen: loc.tien_ich };
+                });
+
+                processedData.sort((a, b) => b.total - a.total);
+
+                new Chart(document.getElementById('scoreChart'), {
+                    type: 'bar',
+                    data: {
+                        labels: processedData.map(i => i.name),
+                        datasets: [{
+                            label: 'Tổng điểm',
+                            data: processedData.map(i => i.total),
+                            backgroundColor: '#b22830',
+                            borderRadius: 6,
+                            barThickness: 28
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { 
+                            x: { beginAtZero: true, max: 10, grid: { display: true, color: '#f0f0f0' } },
+                            y: { grid: { display: false }, ticks: { font: { weight: '600' } } }
+                        }
+                    }
+                });
+
+                // 2. Biểu đồ tròn
+                
+                new Chart(document.getElementById('amenChart'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: processedData.map(i => i.name),
+                        datasets: [{
+                            data: processedData.map(i => i.amen),
+                            backgroundColor: ['#b22830', '#ffb81c', '#4b2c20', '#006747', '#95a5a6'],
+                            hoverOffset: 15,
+                            borderWidth: 4,
+                            borderColor: '#ffffff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { 
+                            legend: { 
+                                position: 'right',
+                                labels: { padding: 25, usePointStyle: true, font: { size: 13 } } 
+                            } 
+                        },
+                        cutout: '65%'
+                    }
+                });
+            } catch (e) { console.error(e); }
+        }
+        window.onload = initDashboard;
+    </script>
+</body>
+</html>

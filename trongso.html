@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Thiết Lập Trọng Số - Highlands Coffee</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --do: #b22830; --nau: #4b2c20; --vang: #ffb81c; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f1ea; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: white; padding: 30px; border-radius: 15px; width: 450px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border-top: 10px solid var(--do); }
+        h3 { color: var(--nau); text-align: center; margin-bottom: 20px; text-transform: uppercase; font-size: 1.2rem; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; color: #555; font-size: 13px; }
+        input[type="number"] { width: 100%; padding: 12px; border: 2px solid #eee; border-radius: 8px; font-size: 16px; box-sizing: border-box; transition: 0.3s; text-align: center; }
+        input[type="number"]:focus { border-color: var(--do); outline: none; }
+        .status { padding: 12px; border-radius: 8px; margin-bottom: 20px; text-align: center; font-weight: bold; font-size: 14px; }
+        .error { background: #fff1f0; color: #cf1322; border: 1px solid #ffa39e; }
+        .success { background: #f6ffed; color: #389e0d; border: 1px solid #b7eb8f; }
+        .btn { width: 100%; padding: 15px; background: var(--do); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 15px; transition: 0.3s; }
+        .btn:hover:not(:disabled) { background: var(--nau); transform: translateY(-2px); }
+        .btn:disabled { background: #ccc; cursor: not-allowed; }
+        .back-link { display: block; text-align: center; margin-top: 15px; color: #888; text-decoration: none; font-size: 14px; transition: 0.3s; }
+        .back-link:hover { color: var(--do); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h3><i class="fa-solid fa-sliders"></i> Thiết Lập Trọng Số</h3>
+    <div id="statusBox" class="status error">Tổng hiện tại: 0 (Phải bằng 1.0)</div>
+
+    <div class="input-group">
+        <label>1. Trọng số Đối thủ (w_doi_thu):</label>
+        <input type="number" id="w_dt" step="0.01" min="0" max="1" placeholder="0.4" oninput="validate()">
+    </div>
+    <div class="input-group">
+        <label>2. Trọng số Tiện ích (w_tien_ich):</label>
+        <input type="number" id="w_ti" step="0.01" min="0" max="1" placeholder="0.3" oninput="validate()">
+    </div>
+    <div class="input-group">
+        <label>3. Trọng số Dân cư (w_dan_cu):</label>
+        <input type="number" id="w_dc" step="0.01" min="0" max="1" placeholder="0.3" oninput="validate()">
+    </div>
+
+    <button id="saveBtn" class="btn" onclick="save()" disabled>LƯU CẤU HÌNH VÀO SQL</button>
+    <a href="/dashboard" class="back-link">← Quay lại Menu chính</a>
+</div>
+
+<script>
+    const w_dt = document.getElementById('w_dt');
+    const w_ti = document.getElementById('w_ti');
+    const w_dc = document.getElementById('w_dc');
+    const statusBox = document.getElementById('statusBox');
+    const saveBtn = document.getElementById('saveBtn');
+
+    function validate() {
+        const v1 = parseFloat(w_dt.value) || 0;
+        const v2 = parseFloat(w_ti.value) || 0;
+        const v3 = parseFloat(w_dc.value) || 0;
+        // Làm tròn để tránh lỗi số phẩy động (0.1 + 0.2 = 0.30000000004)
+        const total = Math.round((v1 + v2 + v3) * 100) / 100;
+
+        statusBox.innerText = `Tổng hiện tại: ${total.toFixed(2)} ${total === 1 ? '(Hợp lệ)' : '(Phải bằng 1.0)'}`;
+        if (total === 1) {
+            statusBox.className = "status success";
+            saveBtn.disabled = false;
+        } else {
+            statusBox.className = "status error";
+            saveBtn.disabled = true;
+        }
+    }
+
+    window.onload = async () => {
+        try {
+            const res = await fetch('/api/weights');
+            if (res.ok) {
+                const data = await res.json();
+                // Map dữ liệu từ SQL (đảm bảo đúng tên cột viết thường)
+                w_dt.value = data.w_doi_thu ?? 0.4;
+                w_ti.value = data.w_tien_ich ?? 0.3;
+                w_dc.value = data.w_dan_cu ?? 0.3;
+                validate();
+            }
+        } catch (err) { console.error("Lỗi tải dữ liệu:", err); }
+    };
+
+    async function save() {
+        const body = {
+            w_doi_thu: parseFloat(w_dt.value),
+            w_tien_ich: parseFloat(w_ti.value),
+            w_dan_cu: parseFloat(w_dc.value)
+        };
+
+        try {
+            const res = await fetch('/api/weights', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body)
+            });
+
+            if(res.ok) {
+                alert("✅ Thành công: Trọng số đã được lưu vào bảng TrongSoDanhGia!");
+                window.location.href = "/dashboard"; 
+            } else {
+                const errorMsg = await res.text();
+                alert("❌ Lỗi Server: " + errorMsg);
+            }
+        } catch (error) {
+            alert("❌ Lỗi kết nối: Server chưa phản hồi.");
+        }
+    }
+</script>
+</body>
+</html>

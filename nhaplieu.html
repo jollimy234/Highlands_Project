@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Highlands Coffee - Quản Lý Dữ Liệu</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --do: #b22830; --vang: #ffb81c; --nau: #4b2c20; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f4f4; padding: 20px; }
+        .container { max-width: 1250px; margin: auto; display: flex; gap: 20px; flex-wrap: wrap; }
+        .box { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .box-left { flex: 1; min-width: 320px; border-top: 6px solid var(--do); }
+        .box-right { flex: 2; min-width: 600px; }
+        h2 { color: var(--do); margin-top: 0; font-size: 1.1rem; text-transform: uppercase; }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #555; }
+        input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; outline: none; }
+        input:focus { border-color: var(--do); }
+        .btn-submit { width: 100%; padding: 12px; background: var(--do); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-submit:hover { background: var(--nau); transform: translateY(-2px); }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th { background: #f8f9fa; padding: 12px; text-align: left; font-size: 12px; color: #777; border-bottom: 2px solid #eee; }
+        td { padding: 12px; border-bottom: 1px solid #eee; font-size: 14px; }
+        .btn-edit { background: #28a745; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+        .btn-delete { background: #dc3545; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; margin-left: 5px; }
+        .btn-edit:hover, .btn-delete:hover { opacity: 0.8; }
+        .back-link { display: block; margin-top: 15px; text-decoration: none; color: #888; font-size: 13px; transition: 0.3s; }
+        .back-link:hover { color: var(--do); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="box box-left">
+        <h2 id="title-form"><i class="fa-solid fa-plus"></i> Thêm vị trí mới</h2>
+        <form id="locationForm">
+            <input type="hidden" id="loc_id"> 
+            
+            <div class="input-group">
+                <label>Tên địa điểm đề xuất</label>
+                <input type="text" id="ten" placeholder="VD: Highlands Lotte Mart" required>
+            </div>
+            
+            <div style="display:flex; gap:10px">
+                <div class="input-group" style="flex:1">
+                    <label>Vĩ độ (Lat)</label>
+                    <input type="number" step="any" id="vi_do" placeholder="12.xxx" required>
+                </div>
+                <div class="input-group" style="flex:1">
+                    <label>Kinh độ (Lng)</label>
+                    <input type="number" step="any" id="kinh_do" placeholder="108.xxx" required>
+                </div>
+            </div>
+            
+            <div class="input-group">
+                <label>Mật độ dân cư (người)</label>
+                <input type="number" id="dan_cu" placeholder="Nhập số lượng" required>
+            </div>
+            
+            <div class="input-group">
+                <label>Số lượng tiện ích xung quanh</label>
+                <input type="number" id="tien_ich" placeholder="VD: 5" required>
+            </div>
+            
+            <button type="submit" id="btnSubmit" class="btn-submit">LƯU VÀO SQL SERVER</button>
+            <button type="button" id="btnCancel" style="display:none; margin-top:10px; background:#6c757d;" class="btn-submit">HỦY BỎ</button>
+        </form>
+        <a href="/dashboard" class="back-link">← Quay lại Menu chính</a>
+    </div>
+
+    <div class="box box-right">
+        <h2><i class="fa-solid fa-list-check"></i> Danh sách quản lý vị trí</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Tên Vị Trí</th>
+                    <th>Tọa Độ (Lat, Lng)</th>
+                    <th>Dân Cư</th>
+                    <th>Tiện Ích</th>
+                    <th style="text-align: right;">Thao Tác</th>
+                </tr>
+            </thead>
+            <tbody id="dataTable">
+                </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // 1. Tải dữ liệu từ API server
+    async function fetchTable() {
+        try {
+            const res = await fetch('/api/locations');
+            const data = await res.json();
+            document.getElementById('dataTable').innerHTML = data.map(item => `
+                <tr>
+                    <td><strong>${item.ten_vi_tri}</strong></td>
+                    <td style="font-size:12px; color:#666">${item.vi_do.toFixed(4)}, ${item.kinh_do.toFixed(4)}</td>
+                    <td>${item.dan_cu.toLocaleString()}</td>
+                    <td style="text-align:center">${item.tien_ich}</td>
+                    <td style="text-align: right;">
+                        <button class="btn-edit" onclick='startEdit(${JSON.stringify(item)})'>Sửa</button>
+                        <button class="btn-delete" onclick="deleteItem(${item.id})">Xóa</button>
+                    </td>
+                </tr>
+            `).join('');
+        } catch (err) {
+            console.error("Lỗi tải bảng:", err);
+        }
+    }
+
+    // 2. Thêm hoặc Cập nhật dữ liệu
+    document.getElementById('locationForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('loc_id').value;
+        const body = {
+            ten_vi_tri: document.getElementById('ten').value,
+            vi_do: parseFloat(document.getElementById('vi_do').value),
+            kinh_do: parseFloat(document.getElementById('kinh_do').value),
+            dan_cu: parseInt(document.getElementById('dan_cu').value),
+            tien_ich: parseInt(document.getElementById('tien_ich').value)
+        };
+
+        const method = id ? 'PUT' : 'POST';
+        const url = id ? `/api/locations/${id}` : '/api/locations';
+
+        try {
+            const res = await fetch(url, {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+
+            if (res.ok) {
+                alert(id ? "✅ Cập nhật thành công!" : "✅ Đã thêm vị trí mới!");
+                resetUI();
+                fetchTable();
+            } else {
+                alert("❌ Có lỗi xảy ra khi lưu dữ liệu.");
+            }
+        } catch (err) {
+            alert("❌ Không thể kết nối tới Server.");
+        }
+    });
+
+    // 3. Xóa vị trí
+    async function deleteItem(id) {
+        if (confirm("⚠️ Bạn có chắc chắn muốn xóa vị trí này khỏi SQL Server?")) {
+            try {
+                const res = await fetch(`/api/locations/${id}`, { method: 'DELETE' });
+                if (res.ok) fetchTable();
+            } catch (err) {
+                alert("Lỗi khi xóa dữ liệu.");
+            }
+        }
+    }
+
+    // 4. Hàm bổ trợ: Đưa dữ liệu lên form để sửa
+    function startEdit(item) {
+        document.getElementById('loc_id').value = item.id;
+        document.getElementById('ten').value = item.ten_vi_tri;
+        document.getElementById('vi_do').value = item.vi_do;
+        document.getElementById('kinh_do').value = item.kinh_do;
+        document.getElementById('dan_cu').value = item.dan_cu;
+        document.getElementById('tien_ich').value = item.tien_ich;
+
+        document.getElementById('title-form').innerHTML = "<i class='fa-solid fa-pen-to-square'></i> Cập nhật dữ liệu";
+        document.getElementById('btnSubmit').innerText = "XÁC NHẬN THAY ĐỔI";
+        document.getElementById('btnCancel').style.display = "block";
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 5. Reset Form về trạng thái thêm mới
+    function resetUI() {
+        document.getElementById('locationForm').reset();
+        document.getElementById('loc_id').value = "";
+        document.getElementById('title-form').innerHTML = "<i class='fa-solid fa-plus'></i> Thêm vị trí mới";
+        document.getElementById('btnSubmit').innerText = "LƯU VÀO SQL SERVER";
+        document.getElementById('btnCancel').style.display = "none";
+    }
+
+    document.getElementById('btnCancel').onclick = resetUI;
+    
+    // Khởi tạo bảng ngay khi load trang
+    fetchTable();
+</script>
+</body>
+</html>
