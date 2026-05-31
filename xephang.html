@@ -92,33 +92,21 @@
                 return;
             }
 
-            // 3. Chuẩn hóa và Tính điểm
             const maxPop = Math.max(...locations.map(i => i.dan_cu)) || 1;
             const maxAmen = Math.max(...locations.map(i => i.tien_ich)) || 1;
-
             const scoredData = locations.map(loc => {
-                // S1, S2 chuẩn hóa về thang điểm 10
                 const s1 = (loc.dan_cu / maxPop) * 10;
                 const s2 = (loc.tien_ich / maxAmen) * 10;
-
-                // S3: Tính khoảng cách đến đối thủ gần nhất (km)
                 let minDist = 999;
                 if (competitors.length > 0) {
                     competitors.forEach(comp => {
-                        // FIX LỖI: comp.kinh_do (phải có chữ h mới khớp database)
                         const d = getDistance(loc.vi_do, loc.kinh_do, comp.vi_do, comp.kinh_do);
                         if(d < minDist) minDist = d;
                     });
                 }
-                
-                // Điểm S3 (Logic chuyên đề): Càng xa đối thủ càng ít cạnh tranh -> điểm cao
-                // (Giả sử trên 5km là tuyệt vời = 10 điểm)
                 let s3 = (minDist >= 5) ? 10 : (minDist / 5) * 10; 
                 if (minDist === 999) s3 = 0; 
-
-                // Tính tổng điểm cuối cùng theo trọng số từ SQL
                 const finalScore = (s1 * w.w_dan_cu) + (s2 * w.w_tien_ich) + (s3 * w.w_doi_thu);
-
                 return {
                     name: loc.ten_vi_tri,
                     s1: s1.toFixed(1),
@@ -127,8 +115,6 @@
                     total: parseFloat(finalScore.toFixed(2))
                 };
             });
-
-            // 4. Sắp xếp hạng (Điểm cao đứng đầu)
             scoredData.sort((a, b) => b.total - a.total);
 
             // 5. Hiển thị dữ liệu ra bảng
